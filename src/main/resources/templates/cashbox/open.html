@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Abrir caja</title>
+    <link rel="stylesheet" th:href="@{/css/styles.css}">
+</head>
+<body>
+<header th:replace="~{fragments/layout :: header}"></header>
+<main>
+    <div th:replace="~{fragments/layout :: flash}"></div>
+    <div class="card">
+        <div class="toolbar">
+            <div>
+                <h2 style="margin:0;">Abrir caja</h2>
+                <p class="muted" th:text="${#temporals.format(T(java.time.LocalDate).now(), 'dd/MM/yyyy')}"></p>
+            </div>
+            <a th:href="@{/ui/cashbox}" class="button secondary">Volver</a>
+        </div>
+        <div th:if="${errorMessage}" class="form-error" th:text="${errorMessage}"></div>
+        <p th:if="${returnToSale}">
+            La caja debe abrirse antes de confirmar la venta. Al abrirla volverás a la venta que estabas cargando.
+        </p>
+        <form method="post" th:action="@{/ui/cashbox/open}" class="form-grid" style="max-width:520px;">
+            <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+            <input type="hidden" name="returnToSale" th:value="${returnToSale}">
+            <div class="full">
+                <label for="openingBalance">Efectivo inicial contado</label>
+                <input id="openingBalance" type="number" name="openingBalance" min="0" step="0.01"
+                       required autofocus th:value="${openingBalance}">
+                <small class="form-help">Ingresa el efectivo disponible al comenzar el día.</small>
+            </div>
+            <div class="full actions">
+                <button type="submit" class="button">Abrir caja</button>
+            </div>
+        </form>
+    </div>
+</main>
+</body>
+</html>

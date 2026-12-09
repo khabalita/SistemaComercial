@@ -17,7 +17,10 @@
         <a th:href="@{/ui/customers}" class="button secondary">Volver</a>
     </div>
 
-    <div th:if="${errorMessage}" class="form-error" th:text="${errorMessage}"></div>
+        <div th:if="${errorMessage}" class="form-error" th:text="${errorMessage}"></div>
+        <p th:if="${errorMessage != null and errorMessage.toLowerCase().contains('caja')}">
+            <a th:href="@{/ui/cashbox/open}">Abrir caja</a>
+        </p>
 
     <div class="card account-balance-card">
         <span class="muted">Saldo pendiente</span>

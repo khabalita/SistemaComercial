@@ -1,6 +1,7 @@
 package com.khabalita.sistemacomercial.controller;
 
 import com.khabalita.sistemacomercial.Entities.SalePaymentMethod;
+import com.khabalita.sistemacomercial.Service.Impl.CashRegisterNotOpenException;
 import com.khabalita.sistemacomercial.Service.ICustomerService;
 import com.khabalita.sistemacomercial.Service.IProductService;
 import com.khabalita.sistemacomercial.Service.ISaleService;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import jakarta.servlet.http.HttpSession;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -32,6 +34,7 @@ import java.util.List;
 public class SaleViewController {
 
     private static final int PAGE_SIZE = 50;
+    private static final String PENDING_SALE_SESSION_KEY = "pendingSaleAfterCashRegisterOpen";
 
     private final ISaleService saleService;
     private final ICustomerService customerService;
@@ -53,9 +56,14 @@ public class SaleViewController {
     }
 
     @GetMapping("/new")
-    public String newForm(Model model) {
+    public String newForm(Model model, HttpSession session) {
         model.addAttribute("lineCount", 1);
         model.addAttribute("paymentMethod", SalePaymentMethod.CASH);
+        Object pendingSale = session.getAttribute(PENDING_SALE_SESSION_KEY);
+        if (pendingSale instanceof SaleRequestDto draft) {
+            session.removeAttribute(PENDING_SALE_SESSION_KEY);
+            restoreDraft(draft, model);
+        }
         return "sales/form";
     }
 
@@ -84,15 +92,22 @@ public class SaleViewController {
                           @RequestParam("productId") List<Long> productIds,
                            @RequestParam("quantity") List<Integer> quantities,
                            @RequestParam(value = "lineDiscount", required = false) List<BigDecimal> discounts,
-                           @RequestParam(value = "generalDiscountPercent", required = false) BigDecimal generalDiscountPercent,
-                           @RequestParam(defaultValue = "CASH") SalePaymentMethod paymentMethod,
-                           RedirectAttributes ra, Model model) {
+                            @RequestParam(value = "generalDiscountPercent", required = false) BigDecimal generalDiscountPercent,
+                            @RequestParam(defaultValue = "CASH") SalePaymentMethod paymentMethod,
+                            RedirectAttributes ra, Model model, HttpSession session) {
+        SaleRequestDto dto = null;
         try {
-            SaleRequestDto dto = buildRequest(customerId, notes, productIds, quantities, discounts,
+            dto = buildRequest(customerId, notes, productIds, quantities, discounts,
                     generalDiscountPercent, paymentMethod);
             SaleResponseDto created = saleService.createSale(dto);
             ra.addFlashAttribute("ok", "Venta " + created.number() + " creada.");
             return "redirect:/ui/sales/" + created.id();
+        } catch (CashRegisterNotOpenException e) {
+            if (dto != null) {
+                session.setAttribute(PENDING_SALE_SESSION_KEY, dto);
+            }
+            ra.addFlashAttribute("error", "La caja aún no ha sido abierta. Ábrela para continuar con la venta.");
+            return "redirect:/ui/cashbox/open?returnToSale=true";
         } catch (Exception e) {
             model.addAttribute("lineCount", productIds.size());
             model.addAttribute("customerId", customerId);
@@ -120,6 +135,36 @@ public class SaleViewController {
             model.addAttribute("paymentMethod", paymentMethod);
             model.addAttribute("errorMessage", friendlyMessage(e));
             return "sales/form";
+        }
+    }
+
+    private void restoreDraft(SaleRequestDto draft, Model model) {
+        model.addAttribute("lineCount", Math.max(draft.items().size(), 1));
+        model.addAttribute("paymentMethod", draft.paymentMethod());
+        model.addAttribute("customerId", draft.customerId());
+        model.addAttribute("notes", draft.notes());
+        model.addAttribute("generalDiscountPercent", draft.generalDiscountPercent());
+        model.addAttribute("selectedProductIds", draft.items().stream()
+                .map(item -> item.productId()).toList());
+        model.addAttribute("quantities", draft.items().stream()
+                .map(item -> item.quantity()).toList());
+        model.addAttribute("lineDiscounts", draft.items().stream()
+                .map(item -> item.lineDiscount()).toList());
+        model.addAttribute("selectedProductLabels", draft.items().stream()
+                .map(item -> {
+                    try {
+                        ProductResponseDto product = productService.getProductById(item.productId());
+                        return product.internalCode() + " - " + product.name();
+                    } catch (Exception ignored) {
+                        return "";
+                    }
+                }).toList());
+        if (draft.customerId() != null) {
+            try {
+                model.addAttribute("customerName", customerService.getCustomerById(draft.customerId()).name());
+            } catch (Exception ignored) {
+                model.addAttribute("customerName", "");
+            }
         }
     }
 

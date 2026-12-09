@@ -7,6 +7,7 @@ import com.khabalita.sistemacomercial.Entities.Sale;
 import com.khabalita.sistemacomercial.Repositories.CustomerAccountMovementRepository;
 import com.khabalita.sistemacomercial.Repositories.CustomerRepository;
 import com.khabalita.sistemacomercial.Service.Impl.CustomerAccountServiceImpl;
+import com.khabalita.sistemacomercial.Service.ICashRegisterService;
 import com.khabalita.sistemacomercial.dto.request.CustomerAccountPaymentRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,7 @@ class CustomerAccountServiceImplTest {
 
     @Mock CustomerAccountMovementRepository movementRepository;
     @Mock CustomerRepository customerRepository;
+    @Mock ICashRegisterService cashRegisterService;
 
     @InjectMocks CustomerAccountServiceImpl service;
 
@@ -57,6 +59,8 @@ class CustomerAccountServiceImplTest {
     @Test
     void partialPaymentCreatesCreditMovement() {
         when(movementRepository.balanceByCustomerId(1L)).thenReturn(new BigDecimal("10000.00"));
+        when(movementRepository.save(any(CustomerAccountMovement.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         service.registerPayment(1L,
                 new CustomerAccountPaymentRequest(new BigDecimal("3500"), "Pago de deuda"));
@@ -66,6 +70,7 @@ class CustomerAccountServiceImplTest {
         assertEquals(CustomerAccountMovementType.CREDIT, captor.getValue().getType());
         assertEquals(new BigDecimal("3500.00"), captor.getValue().getAmount());
         assertEquals("Pago de deuda", captor.getValue().getConcept());
+        verify(cashRegisterService).registerAccountPaymentIncome(captor.getValue());
     }
 
     @Test

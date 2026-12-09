@@ -16,6 +16,8 @@ import com.khabalita.sistemacomercial.Repositories.ProductRepository;
 import com.khabalita.sistemacomercial.Repositories.SaleRepository;
 import com.khabalita.sistemacomercial.Repositories.SaleSequenceRepository;
 import com.khabalita.sistemacomercial.Service.Impl.SaleServiceImpl;
+import com.khabalita.sistemacomercial.Service.Impl.CashRegisterNotOpenException;
+import com.khabalita.sistemacomercial.Service.ICashRegisterService;
 import com.khabalita.sistemacomercial.dto.request.ItemRequestDto;
 import com.khabalita.sistemacomercial.dto.request.SaleRequestDto;
 import com.khabalita.sistemacomercial.dto.response.ItemResponseDto;
@@ -52,6 +54,7 @@ class SaleServiceImplTest {
     @Mock ProductMapper productMapper;
     @Mock SaleMapper saleMapper;
     @Mock SaleSequenceRepository saleSequenceRepository;
+    @Mock ICashRegisterService cashRegisterService;
 
     @InjectMocks SaleServiceImpl service;
 
@@ -136,6 +139,7 @@ class SaleServiceImplTest {
                 "expected discount 3*1815*0.1 = 544.50");
         assertEquals(0, new BigDecimal("8530.50").compareTo(saved.getTotal()),
                 "expected total after discount = 8530.50");
+        verify(cashRegisterService).registerSaleIncome(saved);
     }
 
     @Test
@@ -180,6 +184,17 @@ class SaleServiceImplTest {
                 .build();
 
         assertThrows(IllegalArgumentException.class, () -> service.createSale(dto));
+        verifyNoInteractions(productRepository, saleRepository);
+    }
+
+    @Test
+    void createSale_withoutOpenCashRegisterIsRejectedBeforeStockOrSaleChanges() {
+        doThrow(new CashRegisterNotOpenException("La caja aún no ha sido abierta."))
+                .when(cashRegisterService).requireOpenForToday();
+
+        assertThrows(CashRegisterNotOpenException.class,
+                () -> service.createSale(req(null, item(1L, 1, BigDecimal.ZERO))));
+
         verifyNoInteractions(productRepository, saleRepository);
     }
 

@@ -13,6 +13,7 @@ import com.khabalita.sistemacomercial.Repositories.SaleRepository;
 import com.khabalita.sistemacomercial.Repositories.SaleSequenceRepository;
 import com.khabalita.sistemacomercial.Service.ISaleService;
 import com.khabalita.sistemacomercial.Service.ICustomerAccountService;
+import com.khabalita.sistemacomercial.Service.ICashRegisterService;
 import com.khabalita.sistemacomercial.dto.request.ItemRequestDto;
 import com.khabalita.sistemacomercial.dto.request.SaleRequestDto;
 import com.khabalita.sistemacomercial.dto.response.SaleResponseDto;
@@ -44,6 +45,7 @@ public class SaleServiceImpl implements ISaleService {
     private final SaleMapper saleMapper;
     private final SaleSequenceRepository saleSequenceRepository;
     private final ICustomerAccountService customerAccountService;
+    private final ICashRegisterService cashRegisterService;
 
     @Override
     @Transactional(readOnly = true)
@@ -110,6 +112,7 @@ public class SaleServiceImpl implements ISaleService {
     @Transactional
     @Audited("SALE_CREATE")
     public synchronized SaleResponseDto createSale(SaleRequestDto dto) {
+        cashRegisterService.requireOpenForToday();
         validateItems(dto);
 
         Sale sale = Sale.builder()
@@ -192,6 +195,7 @@ public class SaleServiceImpl implements ISaleService {
         sale.setIvaAmount(calculateIvaAmount(sale));
 
         Sale saved = saleRepository.save(sale);
+        cashRegisterService.registerSaleIncome(saved);
         if (saved.getPaymentMethod() == SalePaymentMethod.CURRENT_ACCOUNT) {
             customerAccountService.registerSaleDebit(saved);
         }

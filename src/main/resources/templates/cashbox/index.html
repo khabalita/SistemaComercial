@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Caja</title>
+    <link rel="stylesheet" th:href="@{/css/styles.css}">
+</head>
+<body>
+<header th:replace="~{fragments/layout :: header}"></header>
+<main>
+    <div th:replace="~{fragments/layout :: flash}"></div>
+    <div class="toolbar">
+        <div>
+            <h2 style="margin:0;">Caja</h2>
+            <p class="muted">Ingresos y egresos en un único saldo, sin discriminar medios de pago.</p>
+        </div>
+        <a th:if="${dailyRegister == null and selectedDate == today}"
+           th:href="@{/ui/cashbox/open}" class="button">Abrir caja de hoy</a>
+    </div>
+
+    <section class="card">
+        <h3>Consulta diaria</h3>
+        <form method="get" th:action="@{/ui/cashbox}" class="actions">
+            <label for="date">Día</label>
+            <input id="date" type="date" name="date" th:value="${selectedDate}">
+            <button type="submit" class="button secondary">Consultar día</button>
+        </form>
+
+        <div th:if="${dailyRegister == null}" class="empty-state" style="padding:18px 0;">
+            No hay una caja abierta para esta fecha.
+        </div>
+        <div th:if="${dailyRegister != null}">
+            <div class="table-scroll">
+                <table>
+                    <tbody>
+                    <tr><th>Estado</th>
+                        <td th:text="${dailyRegister.status.name() == 'OPEN' ? 'Abierta' : 'Cerrada'}"></td></tr>
+                    <tr><th>Abierta por</th>
+                        <td th:text="${dailyRegister.openedBy + ' — ' + #temporals.format(dailyRegister.openedAt, 'dd/MM/yyyy HH:mm')}"></td></tr>
+                    <tr><th>Saldo inicial</th>
+                        <td th:text="${'$ ' + #numbers.formatDecimal(dailyRegister.openingBalance, 1, 2)}"></td></tr>
+                    <tr><th>Ingresos</th>
+                        <td th:text="${'$ ' + #numbers.formatDecimal(dailyRegister.incomeTotal, 1, 2)}"></td></tr>
+                    <tr><th>Egresos</th>
+                        <td th:text="${'$ ' + #numbers.formatDecimal(dailyRegister.expenseTotal, 1, 2)}"></td></tr>
+                    <tr><th>Saldo esperado</th>
+                        <td><strong th:text="${'$ ' + #numbers.formatDecimal(dailyRegister.expectedBalance, 1, 2)}"></strong></td></tr>
+                    <tr th:if="${dailyRegister.status.name() == 'CLOSED'}">
+                        <th>Efectivo contado al cierre</th>
+                        <td th:text="${'$ ' + #numbers.formatDecimal(dailyRegister.closingCount, 1, 2)}"></td>
+                    </tr>
+                    <tr th:if="${dailyRegister.status.name() == 'CLOSED'}">
+                        <th>Diferencia (sobrante + / faltante -)</th>
+                        <td th:text="${'$ ' + #numbers.formatDecimal(dailyRegister.difference, 1, 2)}"></td>
+                    </tr>
+                    <tr th:if="${dailyRegister.status.name() == 'CLOSED'}">
+                        <th>Cerrada por</th>
+                        <td th:text="${dailyRegister.closedBy + ' — ' + #temporals.format(dailyRegister.closedAt, 'dd/MM/yyyy HH:mm')}"></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="card" th:if="${dailyRegister.status.name() == 'OPEN'}">
+                <h3>Registrar movimiento manual</h3>
+                <form method="post" th:action="@{|/ui/cashbox/${dailyRegister.id}/movements|}"
+                      class="form-grid">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+                    <div>
+                        <label for="type">Tipo</label>
+                        <select id="type" name="type" required>
+                            <option value="INCOME">Ingreso</option>
+                            <option value="EXPENSE">Egreso</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="amount">Importe</label>
+                        <input id="amount" type="number" name="amount" min="0.01" step="0.01" required>
+                    </div>
+                    <div class="full">
+                        <label for="description">Concepto</label>
+                        <input id="description" type="text" name="description" maxlength="500" required>
+                    </div>
+                    <div class="full actions">
+                        <button type="submit" class="button">Registrar movimiento</button>
+                    </div>
+                </form>
+            </div>
+
+            <div class="card" th:if="${dailyRegister.status.name() == 'OPEN'}">
+                <h3>Cerrar caja</h3>
+                <p class="muted">Cuenta el efectivo disponible. El sistema mostrará cualquier diferencia con el saldo esperado.</p>
+                <form method="post" th:action="@{|/ui/cashbox/${dailyRegister.id}/close|}" class="actions">
+                    <input type="hidden" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
+                    <label for="countedAmount">Efectivo contado</label>
+                    <input id="countedAmount" type="number" name="countedAmount" min="0" step="0.01" required>
+                    <button type="submit" class="button"
+                            onclick="return confirm('¿Cerrar esta caja? Una caja cerrada no puede modificarse.');">
+                        Cerrar caja
+                    </button>
+                </form>
+            </div>
+
+            <h3>Movimientos del día</h3>
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                    <tr><th>Fecha y hora</th><th>Tipo</th><th>Concepto</th><th>Importe</th><th>Usuario</th></tr>
+                    </thead>
+                    <tbody>
+                    <tr th:if="${#lists.isEmpty(dailyRegister.movements)}">
+                        <td colspan="5" class="empty-state">Todavía no hay movimientos.</td>
+                    </tr>
+                    <tr th:each="movement : ${dailyRegister.movements}">
+                        <td th:text="${#temporals.format(movement.movementDate, 'dd/MM/yyyy HH:mm')}"></td>
+                        <td th:text="${movement.type.name() == 'INCOME' ? 'Ingreso' : 'Egreso'}"></td>
+                        <td th:text="${movement.description}"></td>
+                        <td th:text="${'$ ' + #numbers.formatDecimal(movement.amount, 1, 2)}"></td>
+                        <td th:text="${movement.createdBy}"></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <section class="card">
+        <h3>Cajas pendientes de cierre</h3>
+        <div class="table-scroll">
+            <table>
+                <thead>
+                <tr><th>Fecha</th><th>Saldo esperado</th><th>Abierta por</th><th></th></tr>
+                </thead>
+                <tbody>
+                <tr th:if="${#lists.isEmpty(pendingClosures)}">
+                    <td colspan="4" class="empty-state">No hay cajas pendientes.</td>
+                </tr>
+                <tr th:each="pending : ${pendingClosures}">
+                    <td th:text="${#temporals.format(pending.businessDate, 'dd/MM/yyyy')}"></td>
+                    <td th:text="${'$ ' + #numbers.formatDecimal(pending.expectedBalance, 1, 2)}"></td>
+                    <td th:text="${pending.openedBy}"></td>
+                    <td><a th:href="@{/ui/cashbox(date=${pending.businessDate})}">Ver / ajustar</a></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="card">
+        <h3>Resumen mensual</h3>
+        <form method="get" th:action="@{/ui/cashbox}" class="actions">
+            <label for="month">Mes</label>
+            <input id="month" type="month" name="month" th:value="${selectedMonth}">
+            <button type="submit" class="button secondary">Consultar mes</button>
+        </form>
+        <div class="table-scroll">
+            <table>
+                <thead>
+                <tr><th>Día</th><th>Estado</th><th>Saldo inicial</th><th>Ingresos</th><th>Egresos</th><th>Saldo esperado</th><th>Diferencia</th></tr>
+                </thead>
+                <tbody>
+                <tr th:if="${#lists.isEmpty(monthlyRegisters)}">
+                    <td colspan="7" class="empty-state">No hay cajas para este mes.</td>
+                </tr>
+                <tr th:each="register : ${monthlyRegisters}">
+                    <td><a th:href="@{/ui/cashbox(date=${register.businessDate})}"
+                           th:text="${#temporals.format(register.businessDate, 'dd/MM/yyyy')}"></a></td>
+                    <td th:text="${register.status.name() == 'OPEN' ? 'Pendiente de cierre' : 'Cerrada'}"></td>
+                    <td th:text="${'$ ' + #numbers.formatDecimal(register.openingBalance, 1, 2)}"></td>
+                    <td th:text="${'$ ' + #numbers.formatDecimal(register.incomeTotal, 1, 2)}"></td>
+                    <td th:text="${'$ ' + #numbers.formatDecimal(register.expenseTotal, 1, 2)}"></td>
+                    <td th:text="${'$ ' + #numbers.formatDecimal(register.expectedBalance, 1, 2)}"></td>
+                    <td th:text="${register.difference == null ? '—' : '$ ' + #numbers.formatDecimal(register.difference, 1, 2)}"></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+</body>
+</html>

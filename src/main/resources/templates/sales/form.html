@@ -56,11 +56,11 @@
                     <div>
                         <label>Producto</label>
                         <div class="product-picker">
-                            <input type="text" class="product-search" placeholder="Buscar por codigo o nombre..." autocomplete="off" required>
+                            <input type="text" class="product-search" placeholder="Buscar por codigo o nombre..."
+                                   autocomplete="off" required
+                                   th:value="${selectedProductLabels != null and i <= selectedProductLabels.size() ? selectedProductLabels[i-1] : ''}">
                             <input type="hidden" name="productId"
                                    th:value="${selectedProductIds != null and i <= selectedProductIds.size() ? selectedProductIds[i-1] : ''}">
-                            <span class="selected-product-label"
-                                  th:text="${selectedProductLabels != null and i <= selectedProductLabels.size() ? selectedProductLabels[i-1] : ''}"></span>
                             <div class="product-results" role="listbox"></div>
                         </div>
                     </div>
@@ -204,7 +204,6 @@
     function selectProduct(picker, product) {
         const search = picker.querySelector('.product-search');
         search.value = productLabel(product);
-        picker.querySelector('.selected-product-label').textContent = productLabel(product);
         search.setCustomValidity('');
         picker.querySelector('input[name="productId"]').value = product.id;
         picker.querySelector('.product-results').classList.remove('open');
@@ -216,15 +215,19 @@
     function initializePicker(picker) {
         const search = picker.querySelector('.product-search');
         const hidden = picker.querySelector('input[name="productId"]');
-        if (hidden.value && !search.value) {
-            fetch('/ui/sales/products/' + encodeURIComponent(hidden.value))
+        if (hidden.value) {
+            const selectedProductId = hidden.value;
+            fetch('/ui/sales/products/' + encodeURIComponent(selectedProductId))
                 .then(response => response.ok ? response.json() : null)
-                .then(selected => { if (selected) selectProduct(picker, selected); });
+                .then(selected => {
+                    if (selected && hidden.value === selectedProductId) {
+                        selectProduct(picker, selected);
+                    }
+                });
         }
 
         search.addEventListener('input', () => {
             hidden.value = '';
-            picker.querySelector('.selected-product-label').textContent = '';
             search.setCustomValidity('');
             showResults(picker, search.value);
         });
@@ -251,7 +254,6 @@
                 <div class="product-picker">
                     <input type="text" class="product-search" placeholder="Buscar por codigo o nombre..." autocomplete="off" required>
                     <input type="hidden" name="productId">
-                    <span class="selected-product-label"></span>
                     <div class="product-results" role="listbox"></div>
                 </div>
             </div>

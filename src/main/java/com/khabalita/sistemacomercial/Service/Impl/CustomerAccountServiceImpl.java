@@ -7,6 +7,7 @@ import com.khabalita.sistemacomercial.Entities.Sale;
 import com.khabalita.sistemacomercial.Repositories.CustomerAccountMovementRepository;
 import com.khabalita.sistemacomercial.Repositories.CustomerRepository;
 import com.khabalita.sistemacomercial.Service.ICustomerAccountService;
+import com.khabalita.sistemacomercial.Service.ICashRegisterService;
 import com.khabalita.sistemacomercial.audit.Audited;
 import com.khabalita.sistemacomercial.dto.request.CustomerAccountPaymentRequest;
 import com.khabalita.sistemacomercial.dto.response.CustomerAccountMovementResponse;
@@ -28,6 +29,7 @@ public class CustomerAccountServiceImpl implements ICustomerAccountService {
 
     private final CustomerAccountMovementRepository movementRepository;
     private final CustomerRepository customerRepository;
+    private final ICashRegisterService cashRegisterService;
 
     @Override
     @Transactional(readOnly = true)
@@ -64,13 +66,14 @@ public class CustomerAccountServiceImpl implements ICustomerAccountService {
     @Transactional
     @Audited("CUSTOMER_ACCOUNT_PAYMENT")
     public void registerPayment(Long customerId, CustomerAccountPaymentRequest request) {
+        cashRegisterService.requireOpenForToday();
         Customer customer = findCustomer(customerId);
         BigDecimal amount = request.amount().setScale(2, RoundingMode.HALF_UP);
         BigDecimal balance = normalizedBalance(movementRepository.balanceByCustomerId(customerId));
         if (amount.compareTo(balance) > 0) {
             throw new IllegalArgumentException("El pago no puede superar el saldo pendiente de " + balance);
         }
-        movementRepository.save(CustomerAccountMovement.builder()
+        CustomerAccountMovement payment = movementRepository.save(CustomerAccountMovement.builder()
                 .customer(customer)
                 .movementDate(LocalDateTime.now())
                 .type(CustomerAccountMovementType.CREDIT)
@@ -78,6 +81,7 @@ public class CustomerAccountServiceImpl implements ICustomerAccountService {
                 .concept(request.concept().trim())
                 .createdBy(currentUsername())
                 .build());
+        cashRegisterService.registerAccountPaymentIncome(payment);
     }
 
     private Customer findCustomer(Long customerId) {
